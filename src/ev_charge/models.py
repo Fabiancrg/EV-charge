@@ -117,6 +117,10 @@ class ChargeSession(Base):
     car_id: Mapped[int] = mapped_column(ForeignKey("cars.id", ondelete="RESTRICT"), index=True)
     charge_date: Mapped[date] = mapped_column(Date, index=True)
     odometer: Mapped[int | None] = mapped_column(Integer)  # km
+    # The car's battery level (%) when the charge started and when it ended: with them, the consumption between two
+    # odometer readings takes into account the energy left in the battery (reports.py)
+    soc_start: Mapped[int | None] = mapped_column(Integer)
+    soc_end: Mapped[int | None] = mapped_column(Integer)
     location: Mapped[str | None] = mapped_column(String(200))
     provider: Mapped[str | None] = mapped_column(String(200))
     kwh: Mapped[float] = mapped_column(Float)

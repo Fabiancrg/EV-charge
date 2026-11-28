@@ -9,6 +9,9 @@ Each poll gives a reading (status, power, energy delivered in the current sessio
 - the last reading before unplugging is up to a few minutes old (chargers report the session's energy in
   steps), so once closed, the session takes its final energy and end time from the charger's own list of
   sessions, when its API has one (Zaptec, Easee)
+- the car's battery level (from the charger, or from Home Assistant when the charger doesn't know it) is written on the
+  session: at its start the lowest level seen while it is open, at its end the highest one, read again a few times
+  after unplugging (cars refresh that figure late)
 - a charger that doesn't report the session's energy (Ohme) has it estimated from its power and the time between
   readings; once closed, the session takes the energy of the charger's hourly history (or, when that has nothing,
   of the secondary connection's history)
@@ -76,6 +79,9 @@ def _close(c: Charger, state: dict[str, Any], s: ChargeSession) -> None:
     s.reimbursement_status = "recorded"
     state["finalize"] = {"id": s.id, "kwh": s.kwh, "polls": 0}  # see finalize_closed()
     state["odometer"] = {"id": s.id, "km": s.odometer, "polls": 0}  # see odometer_after_charge()
+    soc = state.get("soc")
+    if isinstance(soc, dict) and soc.get("id") == s.id:
+        soc["polls"] = 0  # see battery_after_charge()
     c.live_state = json.dumps(state)
 
 
@@ -166,6 +172,51 @@ async def odometer_after_charge(db: Session, c: Charger) -> None:
     c.live_state = json.dumps(state)
 
 
+def track_battery(db: Session, c: Charger, pct: int | None) -> None:
+    """Write the car's battery level on the session in progress: its start is the lowest level seen while it is open
+    (the first figures can be stale ones, from before the last drive), its end the highest one.
+
+    The figures written are kept in the charger's state ("soc"): a level entered by hand meanwhile is left alone."""
+    if pct is None:
+        return
+    db.flush()  # the session may have been created or closed by this reading (no autoflush)
+    s = open_session(db, c)
+    if s is None:
+        return
+    state = live_state(c)
+    todo = state.get("soc")
+    if not isinstance(todo, dict) or todo.get("id") != s.id:
+        todo = {"id": s.id, "start": None, "end": None}
+    if s.soc_start == todo.get("start"):
+        s.soc_start = todo["start"] = pct if s.soc_start is None else min(s.soc_start, pct)
+    if s.soc_end == todo.get("end"):
+        s.soc_end = todo["end"] = pct if s.soc_end is None else max(s.soc_end, pct)
+    state["soc"] = todo
+    c.live_state = json.dumps(state)
+
+
+async def battery_after_charge(db: Session, c: Charger) -> None:
+    """Read the car's battery level a few more times after the session closed (as for the odometer: cars refresh it at
+    the end of a charge, and it reaches Home Assistant a little later). The highest level is the session's end."""
+    state = live_state(c)
+    todo = state.get("soc")
+    if not isinstance(todo, dict) or todo.get("polls") is None:
+        return
+    polls = int(todo["polls"])
+    todo["polls"] = polls + 1
+    s = db.get(ChargeSession, todo.get("id"))
+    car = db.get(Car, s.car_id) if s is not None else None
+    done = car is None or s.soc_end != todo.get("end") or not (odometer.settings(car) or {}).get("battery_entity")
+    if not done and polls in ODOMETER_AT:
+        pct = await odometer.battery_of(car)
+        if pct is not None and (s.soc_end is None or pct > s.soc_end):
+            s.soc_end = todo["end"] = pct
+            logger.info("Car %s: battery level at the end of its session of %s: %s %%", car.name, s.charge_date, pct)  # type: ignore[union-attr]
+    if done or polls >= ODOMETER_AT[-1]:
+        state.pop("soc", None)
+    c.live_state = json.dumps(state)
+
+
 def _estimated_wh(previous: dict[str, Any], r: LiveReading, now: datetime, source: str, current: ChargeSession | None) -> float:
     """Energy of the session so far for a charger that doesn't report it: the power, integrated between readings.
 
@@ -202,7 +253,7 @@ def apply_reading(db: Session, c: Charger, r: LiveReading, now: datetime, source
         state["charging_since"] = previous.get("charging_since") if previous.get("status") in PLUGGED and previous.get("charging_since") else now.isoformat(timespec="seconds")
     elif r.status in PLUGGED:
         state["charging_since"] = previous.get("charging_since")
-    for pending in ("finalize", "odometer"):
+    for pending in ("finalize", "odometer", "soc"):
         if previous.get(pending):
             state[pending] = previous[pending]
     c.last_poll_at = datetime.now(UTC)
@@ -341,12 +392,15 @@ async def poll_charger(db: Session, c: Charger) -> str:
             db.commit()
             return "error"
         action = apply_reading(db, c, reading, datetime.now(), source, i18n.store(error) if error else None)
-        if reading.battery_pct is None and reading.status in PLUGGED and c.default_car_id:  # the charger doesn't know the car's battery level
+        battery = reading.battery_pct if reading.status in PLUGGED else None
+        if battery is None and reading.status in PLUGGED and c.default_car_id:  # the charger doesn't know the car's battery level
             battery = await odometer.battery_of(db.get(Car, c.default_car_id))
             if battery is not None:
                 c.live_state = json.dumps({**live_state(c), "battery_pct": battery})
+        track_battery(db, c, battery)
         db.commit()
         await odometer_after_charge(db, c)
+        await battery_after_charge(db, c)
         db.commit()
         fallback = None
         if c.connector2 and isinstance(live_state(c).get("finalize"), dict):

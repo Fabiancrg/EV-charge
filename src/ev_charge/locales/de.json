@@ -1165,5 +1165,12 @@
  "{total} session(s) found: {new} new, {match} matching a recorded session, {imported} already imported.": "{total} Ladevorgang/-vorgänge gefunden: {new} neu, {match} passend zu einem erfassten Ladevorgang, {imported} bereits importiert.",
  "{who} invites you to join the group {group} ({email}).": "{who} lädt Sie ein, der Gruppe {group} beizutreten ({email}).",
  "{who} invites you to join the group “{group}” on EV Charge, to record and follow charging sessions.": "{who} lädt Sie ein, der Gruppe „{group}“ auf EV Charge beizutreten, um Ladevorgänge zu erfassen und zu verfolgen.",
- "“Overlaps”: one of your periods covers part of this quarter with other dates. Edit or delete it first to import the quarter.": "„Überschneidung“: Einer Ihrer Zeiträume deckt einen Teil dieses Quartals mit anderen Daten ab. Bearbeiten oder löschen Sie ihn zuerst, um das Quartal zu importieren."
+ "“Overlaps”: one of your periods covers part of this quarter with other dates. Edit or delete it first to import the quarter.": "„Überschneidung“: Einer Ihrer Zeiträume deckt einen Teil dieses Quartals mit anderen Daten ab. Bearbeiten oder löschen Sie ihn zuerst, um das Quartal zu importieren.",
+ "Battery at start (%)": "Akku zu Beginn (%)",
+ "Battery at end (%)": "Akku am Ende (%)",
+ "Optional: makes the consumption more accurate": "Optional: macht den Verbrauch genauer",
+ "Charging efficiency": "Ladewirkungsgrad",
+ "battery gained / energy charged": "Akku gewonnen / geladene Energie",
+ "{pct} % with the battery level": "{pct} % mit dem Akkustand",
+ "Share of the distance whose energy takes the battery level at each odometer reading into account": "Anteil der Strecke, deren Energie den Akkustand bei jeder Kilometerstand-Ablesung berücksichtigt"
 }

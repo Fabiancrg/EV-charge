@@ -102,6 +102,8 @@ class SessionIn(BaseModel):
     car_id: int
     charge_date: date
     odometer: int | None = Field(default=None, ge=0, le=5_000_000)
+    soc_start: int | None = Field(default=None, ge=0, le=100)  # battery level (%) when the charge started
+    soc_end: int | None = Field(default=None, ge=0, le=100)  # and when it ended
     location: str | None = Field(default=None, max_length=200)
     provider: str | None = Field(default=None, max_length=200)
     kwh: float = Field(gt=0, le=1000)
@@ -113,10 +115,14 @@ class SessionIn(BaseModel):
     charger_id: int | None = None  # a charger that uses the home tariff prices the session at the CREG tariff
     reimbursement_status: ReimbursementStatus | None = None
 
-    _strip = field_validator("odometer", "location", "provider", "start_time", "end_time", "cost", "notes", "charger_id", "reimbursement_status", mode="before")(_blank_to_none)
+    _strip = field_validator(
+        "odometer", "soc_start", "soc_end", "location", "provider", "start_time", "end_time", "cost", "notes", "charger_id", "reimbursement_status", mode="before"
+    )(_blank_to_none)
 
     @model_validator(mode="after")
     def _status(self) -> SessionIn:
+        if self.soc_start is not None and self.soc_end is not None and self.soc_end < self.soc_start:
+            raise ValueError("The battery level at the end of the charge can't be lower than at its start")
         self.reimbursement_status = default_status(self.to_reimburse, self.reimbursement_status, self.charger_id)  # type: ignore[assignment]
         return self
 

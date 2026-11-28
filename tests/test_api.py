@@ -89,6 +89,10 @@ def test_session_crud_and_derived_values(client, car):
 
 def test_session_validation(client, car):
     assert client.post("/api/sessions", json={"car_id": car["id"], "charge_date": "2026-03-01", "kwh": 0}).status_code == 422
+    assert client.post("/api/sessions", json={"car_id": car["id"], "charge_date": "2026-03-01", "kwh": 5, "soc_start": 80, "soc_end": 20}).status_code == 422
+    assert client.post("/api/sessions", json={"car_id": car["id"], "charge_date": "2026-03-01", "kwh": 5, "soc_end": 101}).status_code == 422
+    s = client.post("/api/sessions", json={"car_id": car["id"], "charge_date": "2026-03-01", "kwh": 5, "soc_start": "", "soc_end": 60}).json()
+    assert (s["soc_start"], s["soc_end"]) == (None, 60)
     assert client.post("/api/sessions", json={"car_id": 999, "charge_date": "2026-03-01", "kwh": 5}).status_code == 422
 
 
@@ -112,6 +116,28 @@ def test_report(client, car):
     assert one["totals"]["km"] == 500  # distance since the January reading still counts
     assert one["lease"]["allowed_end_odometer"] == 100 + 60000
     assert [c["color_index"] for c in one["cars"]] == [0]
+
+
+def test_consumption_counts_the_sessions_without_odometer(client, car):
+    _session(client, car["id"], charge_date="2026-01-10", odometer=1000, kwh=20)
+    _session(client, car["id"], charge_date="2026-01-15", kwh=30)  # no reading: its energy still counts
+    _session(client, car["id"], charge_date="2026-01-20", odometer=1500, kwh=50)
+    t = client.get("/api/reports").json()["totals"]
+    assert (t["km"], t["consumption_kwh_100km"], t["consumption_battery_share"], t["charging_efficiency"]) == (500, 16.0, 0.0, None)
+
+
+def test_consumption_takes_the_battery_level_into_account(client, car):
+    client.put(f"/api/cars/{car['id']}", json={**client.get(f"/api/cars/{car['id']}").json(), "battery_kwh": 72})
+    # 0.8 kWh charged per % gained (72 kWh battery: 90 % efficiency)
+    _session(client, car["id"], charge_date="2026-01-10", odometer=1000, kwh=40, soc_start=30, soc_end=80)
+    # 300 km later, left at 20 %: 60 % used, i.e. 48 kWh at the plug, though only 32 kWh were charged
+    _session(client, car["id"], charge_date="2026-01-20", odometer=1300, kwh=32, soc_start=20, soc_end=60)
+    t = client.get("/api/reports").json()["totals"]
+    assert (t["km"], t["consumption_kwh_100km"], t["consumption_battery_share"], t["charging_efficiency"]) == (300, 16.0, 1.0, 0.9)
+    # Without the levels: the energy charged alone
+    _session(client, car["id"], charge_date="2026-01-30", odometer=1500, kwh=20)
+    t = client.get("/api/reports").json()["totals"]
+    assert (t["km"], t["consumption_kwh_100km"], t["consumption_battery_share"]) == (500, round((48 + 20) / 5, 1), 0.6)
 
 
 def test_years_between():

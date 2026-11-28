@@ -490,3 +490,50 @@ def test_odometer_is_written_when_a_charge_is_recorded(client, car, charger, fak
     for _ in range(12):
         poll()
     assert [x["odometer"] for x in client.get("/api/sessions").json()] == [20750, 20500] and next(readings) == 21000
+
+
+def test_battery_levels_are_written_on_the_session(client, car, charger, fake, monkeypatch):
+    from ev_charge import odometer
+    from ev_charge.secretbox import encrypt_json
+
+    db = SessionLocal()
+    db.get(Car, car["id"]).odometer_secret = encrypt_json({"url": "http://ha.local:8123", "token": "t", "entity": "", "battery_entity": "sensor.soc"})
+    db.commit()
+    db.close()
+    level = {"pct": 62}  # stale: from before the last drive
+
+    async def read_battery(config):
+        return level["pct"]
+
+    monkeypatch.setattr(odometer, "read_battery", read_battery)
+    poll = lambda: client.post(f"/api/chargers/{charger['id']}/poll")  # noqa: E731
+    session = lambda: client.get("/api/sessions").json()[0]  # noqa: E731
+    fake.reading = LiveReading(status="charging", energy_wh=1000)
+    poll()
+    assert (session()["soc_start"], session()["soc_end"]) == (62, 62)
+    level["pct"] = 31  # refreshed: the lowest level seen is the start
+    poll()
+    level["pct"] = 70
+    fake.reading = LiveReading(status="charging", energy_wh=25000)
+    poll()
+    assert (session()["soc_start"], session()["soc_end"]) == (31, 70)
+    # Unplugged: read again a few times, the highest level is the end
+    fake.reading = LiveReading(status="unplugged")
+    level["pct"] = 80
+    poll()
+    poll()
+    poll()  # 2 polls after closing
+    assert (session()["soc_start"], session()["soc_end"], session()["reimbursement_status"]) == (31, 80, "recorded")
+    level["pct"] = 76  # driving away: lower, not taken
+    for _ in range(12):
+        poll()
+    assert session()["soc_end"] == 80
+    # The charger's own figure is used when it has one; a level entered by hand is left alone
+    fake.reading = LiveReading(status="charging", energy_wh=500, battery_pct=40)
+    poll()
+    s = session()
+    assert (s["soc_start"], s["soc_end"]) == (40, 40)
+    client.put(f"/api/sessions/{s['id']}", json={**s, "soc_start": 35})
+    fake.reading = LiveReading(status="charging", energy_wh=9000, battery_pct=55)
+    poll()
+    assert (session()["soc_start"], session()["soc_end"]) == (35, 55)

@@ -56,6 +56,8 @@ def session_out(s: ChargeSession, pricing: Pricing, km_prev: dict[int, int] | No
         car_name=s.car.name,
         charge_date=s.charge_date,
         odometer=s.odometer,
+        soc_start=s.soc_start,
+        soc_end=s.soc_end,
         location=s.location,
         provider=s.provider,
         kwh=s.kwh,
