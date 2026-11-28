@@ -41,6 +41,21 @@ def _ranked(groups: dict[str, dict[str, float]]) -> list[dict[str, Any]]:
     return rows
 
 
+MIN_LEVEL_GAIN = 10  # % gained: below it, a session's levels are too coarse to measure the energy of 1 %
+
+
+def _with_levels(sessions: list[ChargeSession]) -> list[ChargeSession]:
+    return [s for s in sessions if s.soc_start is not None and s.soc_end is not None and s.soc_end - s.soc_start >= MIN_LEVEL_GAIN]
+
+
+def kwh_per_percent(sessions: list[ChargeSession]) -> float | None:
+    """kWh charged (at the plug, losses included) per % of battery gained, over the car's sessions whose battery
+    levels at start and end are known; None when it has none."""
+    rows = _with_levels(sessions)
+    gained = sum(s.soc_end - s.soc_start for s in rows)  # type: ignore[operator]
+    return sum(s.kwh for s in rows) / gained if gained else None
+
+
 def build_report(db: Session, car_ids: list[int] | None = None, date_from: date | None = None, date_to: date | None = None) -> dict[str, Any]:
     all_cars = db.scalars(select(Car).order_by(Car.id)).all()
     color_index = {c.id: i for i, c in enumerate(all_cars)}  # colour follows the car, not the filter
@@ -61,13 +76,31 @@ def build_report(db: Session, car_ids: list[int] | None = None, date_from: date 
 
     # Distance and consumption: pairs of consecutive odometer readings per car (whole history, so the first
     # session in the range still gets its distance); a pair counts when its later session is in the range.
-    km_pairs: list[tuple[ChargeSession, int]] = []
+    # The energy of a pair is the one of every session after the first reading, up to the second one (those
+    # without an odometer included), corrected by the battery level left at each reading when both are known.
+    km_pairs: list[tuple[ChargeSession, int, float, bool]] = []  # (later session, km, kWh, corrected by the battery level)
+    efficiency: list[tuple[float, float]] = []  # (battery kWh, kWh charged) of the sessions whose levels are known
     for car in cars:
-        readings = sorted((s for s in every if s.car_id == car.id and s.odometer is not None), key=session_sort_key)
-        for prev, cur in zip(readings, readings[1:], strict=False):
-            delta = cur.odometer - prev.odometer  # type: ignore[operator]
-            if delta >= 0 and in_range(cur):
-                km_pairs.append((cur, delta))
+        mine = sorted((s for s in every if s.car_id == car.id), key=session_sort_key)
+        per_pct = kwh_per_percent(mine)
+        if per_pct is None and car.battery_kwh:
+            per_pct = car.battery_kwh / 100  # nothing measured yet: the capacity, without charging losses
+        if car.battery_kwh:
+            efficiency += [(car.battery_kwh * (s.soc_end - s.soc_start) / 100, s.kwh) for s in _with_levels(mine) if in_range(s)]  # type: ignore[operator]
+        prev: ChargeSession | None = None
+        charged = 0.0
+        for s in mine:
+            if prev is not None:
+                charged += s.kwh
+            if s.odometer is None:
+                continue
+            if prev is not None:
+                delta = s.odometer - prev.odometer  # type: ignore[operator]
+                if delta >= 0 and in_range(s):
+                    corrected = per_pct is not None and prev.soc_end is not None and s.soc_end is not None
+                    used = charged + (prev.soc_end - s.soc_end) * per_pct if corrected else charged  # type: ignore[operator]
+                    km_pairs.append((s, delta, max(used, 0.0), corrected))
+            prev, charged = s, 0.0
 
     months = _month_range(sessions[0].charge_date, sessions[-1].charge_date) if sessions else []
     idx = {m: i for i, m in enumerate(months)}
@@ -98,15 +131,16 @@ def build_report(db: Session, car_ids: list[int] | None = None, date_from: date 
             g["cost"] += cost(s) or 0
         minutes_total += duration_minutes(s.start_time, s.end_time) or 0
 
-    for s, delta in km_pairs:
+    for s, delta, _, _ in km_pairs:
         i = idx[_month(s.charge_date)]
         km_by_month[s.car_id][i] += delta
         table[months[i]]["km"] += delta
 
     total_kwh = sum(s.kwh for s in sessions)
     with_cost = [s for s in sessions if cost(s) is not None]
-    km_total = sum(d for _, d in km_pairs)
-    kwh_for_km = sum(s.kwh for s, _ in km_pairs)
+    km_total = sum(d for _, d, _, _ in km_pairs)
+    kwh_for_km = sum(kwh for _, _, kwh, _ in km_pairs)
+    km_corrected = sum(d for _, d, _, corrected in km_pairs if corrected)
     reimbursable = [s for s in sessions if s.to_reimburse]
 
     lease = None
@@ -129,6 +163,8 @@ def build_report(db: Session, car_ids: list[int] | None = None, date_from: date 
             "kwh": round(total_kwh, 3),
             "km": km_total,
             "consumption_kwh_100km": round(kwh_for_km / km_total * 100, 1) if km_total else None,
+            "consumption_battery_share": round(km_corrected / km_total, 2) if km_total else None,  # share of the km whose energy takes the battery level into account
+            "charging_efficiency": round(sum(b for b, _ in efficiency) / sum(k for _, k in efficiency), 3) if sum(k for _, k in efficiency) else None,
             "cost": round(sum(cost(s) or 0 for s in with_cost), 2) if with_cost else None,
             "avg_price_per_kwh": round(sum(cost(s) or 0 for s in with_cost) / sum(s.kwh for s in with_cost), 3) if with_cost else None,
             "home_kwh": round(sum(s.kwh for s in sessions if prices[s.id].home), 3),

@@ -1165,5 +1165,12 @@
  "{total} session(s) found: {new} new, {match} matching a recorded session, {imported} already imported.": "{total} sessie(s) gevonden: {new} nieuw, {match} komen overeen met een geregistreerde sessie, {imported} al geïmporteerd.",
  "{who} invites you to join the group {group} ({email}).": "{who} nodigt u uit om lid te worden van de groep {group} ({email}).",
  "{who} invites you to join the group “{group}” on EV Charge, to record and follow charging sessions.": "{who} nodigt u uit om lid te worden van de groep “{group}” op EV Charge, om laadsessies te registreren en op te volgen.",
- "“Overlaps”: one of your periods covers part of this quarter with other dates. Edit or delete it first to import the quarter.": "“Overlapt”: een van uw periodes dekt een deel van dit kwartaal met andere datums. Bewerk of verwijder ze eerst om het kwartaal te importeren."
+ "“Overlaps”: one of your periods covers part of this quarter with other dates. Edit or delete it first to import the quarter.": "“Overlapt”: een van uw periodes dekt een deel van dit kwartaal met andere datums. Bewerk of verwijder ze eerst om het kwartaal te importeren.",
+ "Battery at start (%)": "Batterij bij start (%)",
+ "Battery at end (%)": "Batterij op het einde (%)",
+ "Optional: makes the consumption more accurate": "Optioneel: maakt het verbruik nauwkeuriger",
+ "Charging efficiency": "Laadrendement",
+ "battery gained / energy charged": "batterij gewonnen / geladen energie",
+ "{pct} % with the battery level": "{pct} % met het batterijniveau",
+ "Share of the distance whose energy takes the battery level at each odometer reading into account": "Deel van de afstand waarvan de energie rekening houdt met het batterijniveau bij elke kilometerstand"
 }

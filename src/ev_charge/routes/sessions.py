@@ -121,12 +121,12 @@ def export_csv(f: Filters = Depends(filters), user: Principal = Depends(current_
     buf = io.StringIO()
     writer = csv.writer(buf, delimiter=";")  # Excel in most European locales
     writer.writerow([
-        "date", "car", "odometer_km", "km_since_previous", "location", "provider", "kwh", "start", "end", "duration_min", "avg_kw",
+        "date", "car", "odometer_km", "km_since_previous", "battery_start_pct", "battery_end_pct", "location", "provider", "kwh", "start", "end", "duration_min", "avg_kw",
         "charger", "reimbursement_company", "cost", "price_per_kwh", "home_tariff", "to_reimburse", "reimbursement_status", "notes", "entered_by",
     ])  # fmt: skip
     for r in rows:
         writer.writerow([
-            r.charge_date.isoformat(), r.car_name, r.odometer, r.km_since_previous, r.location, r.provider, r.kwh,
+            r.charge_date.isoformat(), r.car_name, r.odometer, r.km_since_previous, r.soc_start, r.soc_end, r.location, r.provider, r.kwh,
             r.start_time.strftime("%H:%M") if r.start_time else "", r.end_time.strftime("%H:%M") if r.end_time else "",
             r.duration_minutes, r.avg_power_kw, r.charger_name, r.reimbursement_company, r.cost, r.price_per_kwh, "yes" if r.cost_source == "tariff" else "",
             "yes" if r.to_reimburse else "no", (r.reimbursement_status or "").replace("_", " "), r.notes, r.created_by,

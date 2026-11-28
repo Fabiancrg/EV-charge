@@ -46,6 +46,7 @@
         { key: 'car_name', label: EV.t('Car'), fmt: s => EV.carDot(s.car_id) + EV.esc(s.car_name) },
         { key: 'odometer', label: EV.t('Odometer'), num: true, fmt: s => EV.num(s.odometer) },
         { key: 'km_since_previous', label: 'Δ km', num: true, cls: 'hide-sm', fmt: s => s.km_since_previous == null ? '' : (s.km_since_previous < 0 ? `<span class="badge badge-err" title="${EV.esc(EV.t('Lower than the previous reading'))}">⚠ ${EV.num(s.km_since_previous)}</span>` : EV.num(s.km_since_previous)) },
+        { key: 'soc_end', label: EV.t('Battery'), num: true, cls: 'hide-sm', fmt: s => s.soc_start == null && s.soc_end == null ? '' : `${s.soc_start ?? '?'} → ${s.soc_end ?? '?'} %` },
         { key: 'location', label: EV.t('Location'), fmt: s => EV.esc(s.location || '') },
         { key: 'provider', label: EV.t('Provider'), cls: 'hide-sm', fmt: s => EV.esc(s.provider || '') },
         { key: 'kwh', label: 'kWh', num: true, fmt: s => EV.num(s.kwh, 3) },

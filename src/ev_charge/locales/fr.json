@@ -1165,5 +1165,12 @@
  "{total} session(s) found: {new} new, {match} matching a recorded session, {imported} already imported.": "{total} session(s) trouvée(s) : {new} nouvelle(s), {match} correspondant à une session enregistrée, {imported} déjà importée(s).",
  "{who} invites you to join the group {group} ({email}).": "{who} vous invite à rejoindre le groupe {group} ({email}).",
  "{who} invites you to join the group “{group}” on EV Charge, to record and follow charging sessions.": "{who} vous invite à rejoindre le groupe « {group} » sur EV Charge, pour enregistrer et suivre les sessions de charge.",
- "“Overlaps”: one of your periods covers part of this quarter with other dates. Edit or delete it first to import the quarter.": "« Chevauchement » : une de vos périodes couvre une partie de ce trimestre avec d'autres dates. Modifiez-la ou supprimez-la d'abord pour importer le trimestre."
+ "“Overlaps”: one of your periods covers part of this quarter with other dates. Edit or delete it first to import the quarter.": "« Chevauchement » : une de vos périodes couvre une partie de ce trimestre avec d'autres dates. Modifiez-la ou supprimez-la d'abord pour importer le trimestre.",
+ "Battery at start (%)": "Batterie au début (%)",
+ "Battery at end (%)": "Batterie à la fin (%)",
+ "Optional: makes the consumption more accurate": "Facultatif : rend la consommation plus précise",
+ "Charging efficiency": "Rendement de charge",
+ "battery gained / energy charged": "batterie gagnée / énergie chargée",
+ "{pct} % with the battery level": "{pct} % avec le niveau de batterie",
+ "Share of the distance whose energy takes the battery level at each odometer reading into account": "Part de la distance dont l'énergie tient compte du niveau de batterie à chaque relevé du compteur"
 }

@@ -97,7 +97,9 @@
             tile(EV.t('Sessions'), EV.num(t.sessions)),
             tile(EV.t('Energy charged'), `${EV.num(t.kwh, t.kwh >= 100 ? 0 : 1)} <small>kWh</small>`),
             tile(EV.t('Distance'), `${EV.num(t.km)} <small>km</small>`),
-            tile(EV.t('Consumption'), t.consumption_kwh_100km != null ? `${EV.num(t.consumption_kwh_100km, 1)} <small>kWh/100 km</small>` : '—'),
+            tile(EV.t('Consumption'), t.consumption_kwh_100km != null ? `${EV.num(t.consumption_kwh_100km, 1)} <small>kWh/100 km</small>`
+                + (t.consumption_battery_share ? `<div class="muted small" title="${EV.esc(EV.t('Share of the distance whose energy takes the battery level at each odometer reading into account'))}">🔋 ${EV.t('{pct} % with the battery level', { pct: EV.num(t.consumption_battery_share * 100) })}</div>` : '') : '—'),
+            ...(t.charging_efficiency != null ? [tile(EV.t('Charging efficiency'), `${EV.num(t.charging_efficiency * 100)} <small>%</small><div class="muted small">${EV.t('battery gained / energy charged')}</div>`)] : []),
             tile(EV.t('Avg per session'), t.avg_kwh_per_session != null ? `${EV.num(t.avg_kwh_per_session, 1)} <small>kWh</small>` : '—'),
             tile(EV.t('Cost'), t.cost != null ? EV.money(t.cost) : '—'),
             tile(EV.t('Avg price'), t.avg_price_per_kwh != null ? `${EV.money(t.avg_price_per_kwh, 3)} <small>/kWh</small>` : '—'),
