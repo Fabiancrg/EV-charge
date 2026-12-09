@@ -21,9 +21,9 @@ class FakeZaptec:
         self.expire_next = False
         self.history_calls = []
         self.sessions = [
-            {"Id": "s-1", "StartDateTime": "2026-10-05T19:58:12.37", "EndDateTime": "2026-10-05T23:41:03.1", "Energy": 24.512},
-            {"Id": "s-2", "StartDateTime": "2026-10-09T05:00:00Z", "EndDateTime": "2026-10-09T06:30:00Z", "Energy": 9.75},
-            {"Id": "s-3", "StartDateTime": "2026-10-12T18:00:00Z", "EndDateTime": None, "Energy": 3.1},  # still running
+            {"id": "s-1", "startDateTime": "2026-10-05T19:58:12.37", "endDateTime": "2026-10-05T23:41:03.1", "energy": 24.512},
+            {"id": "s-2", "startDateTime": "2026-10-09T05:00:00Z", "endDateTime": "2026-10-09T06:30:00Z", "energy": 9.75},
+            {"id": "s-3", "startDateTime": "2026-10-12T18:00:00Z", "endDateTime": None, "energy": 3.1},  # still running
         ]
 
     def app(self):
@@ -33,7 +33,7 @@ class FakeZaptec:
         app.router.add_get("/api/constants", self.constants)
         app.router.add_get("/api/chargers/{id}", self.charger)
         app.router.add_get("/api/chargers/{id}/state", self.charger_state)
-        app.router.add_get("/api/chargehistory", self.history)
+        app.router.add_get("/api/sessions/archived", self.history)
         return app
 
     async def token(self, request):
@@ -74,10 +74,11 @@ class FakeZaptec:
         self._auth(request)
         q = request.query
         self.history_calls.append(dict(q))
-        assert q["ChargerId"] == "c-1" and q["From"].endswith("Z") and q["PageSize"] == "100"
-        page = int(q["PageIndex"])
-        data = self.sessions[:1] if page == 0 else self.sessions[1:]
-        return web.json_response({"Pages": 2, "Data": data})
+        assert q["ChargerId"] == "c-1" and q["From"].endswith("Z") and q["To"].endswith("Z") and q["PageSize"] == "200"
+        if "Cursor" not in q:
+            return web.json_response({"sessions": self.sessions[:1], "cursor": "next", "hasMore": True})
+        assert q["Cursor"] == "next"
+        return web.json_response({"sessions": self.sessions[1:], "cursor": None, "hasMore": False})
 
 
 @pytest.fixture()
@@ -222,8 +223,8 @@ def test_closed_live_session_takes_the_final_figures_of_the_charger(client, car,
     stamp = "%Y-%m-%dT%H:%M:%S"
     ended = now + timedelta(minutes=3)
     zaptec.sessions = [
-        {"Id": "old", "StartDateTime": (now - timedelta(hours=1, minutes=30)).strftime(stamp), "EndDateTime": (now - timedelta(hours=1)).strftime(stamp), "Energy": 8.0},
-        {"Id": "this", "StartDateTime": (now - timedelta(minutes=1)).strftime(stamp), "EndDateTime": ended.strftime(stamp), "Energy": 1.936},
+        {"id": "old", "startDateTime": (now - timedelta(hours=1, minutes=30)).strftime(stamp), "endDateTime": (now - timedelta(hours=1)).strftime(stamp), "energy": 8.0},
+        {"id": "this", "startDateTime": (now - timedelta(minutes=1)).strftime(stamp), "endDateTime": ended.strftime(stamp), "energy": 1.936},
     ]
     client.post(f"/api/chargers/{c['id']}/poll")
     assert client.get("/api/sessions").json()[0]["kwh"] == 1.716 and len(zaptec.history_calls) == 2
@@ -242,7 +243,7 @@ def test_closed_live_session_takes_the_final_figures_of_the_charger(client, car,
     second = client.get("/api/sessions").json()[0]
     body = {k: second[k] for k in ("car_id", "charge_date", "start_time", "end_time", "charger_id", "to_reimburse", "reimbursement_status")} | {"kwh": 3.0}
     client.put(f"/api/sessions/{second['id']}", json=body)
-    zaptec.sessions = [{"Id": "x", "StartDateTime": (now - timedelta(minutes=5)).strftime(stamp), "EndDateTime": (now + timedelta(minutes=9)).strftime(stamp), "Energy": 2.9}]
+    zaptec.sessions = [{"id": "x", "startDateTime": (now - timedelta(minutes=5)).strftime(stamp), "endDateTime": (now + timedelta(minutes=9)).strftime(stamp), "energy": 2.9}]
     for _ in range(3):
         client.post(f"/api/chargers/{c['id']}/poll")
     assert client.get(f"/api/sessions/{second['id']}").json()["kwh"] == 3.0 and pending() is None
