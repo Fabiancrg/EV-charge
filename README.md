@@ -182,6 +182,18 @@ The **Payments** page (for users with *Change the reimbursement flag and status*
 4. **Fix by hand if needed.** Open the document to link a line without a session to one of your sessions, to **add more sessions to a line** whose energy doesn't match (a line can have several sessions; a session is on one line only), or to unlink a wrong match (✕). For a line whose session you never recorded, **＋ Create the session** adds it from the line (date, times, energy; the document's charger with its default location and provider; the car chosen at the top of the document, by default the charger's car) with the note *Created from invoice <number>*, already linked.
 5. **💰 Payment received.** Enter the date and the amount received: the document is *Paid*, its sessions become **💰 Paid**, and a difference with the amount of the document is shown. *Not paid after all* puts everything back to *Invoiced*.
 
+### Receiving the documents by e-mail
+
+Instead of importing each file by hand, EV Charge can watch a mailbox (**Settings → Mailbox (IMAP)**, administrators):
+
+1. Give the IMAP server, the login and the folder; *Only from these senders* (addresses or domains) narrows it to your reimbursing companies. *Test the connection* checks the settings (saved or not).
+2. Every 5 minutes (`mailbox_poll_seconds`) the new messages are read. Each CSV / PDF attachment that is a known document (Eneco, 50five) is added to **Received by e-mail: to approve**, at the top of the Payments page. A document already imported, or already waiting, is skipped; an attachment that can't be read is listed as *Unreadable* so you know it was seen.
+3. **🔍 Review** opens the usual preview (choose the charger, check the lines); **Import** approves it and the document leaves the list. **✕** dismisses a mail that isn't a document. Nothing is imported without that step.
+
+- The mailbox is only read (`BODY.PEEK`, read-only folder): messages are never marked as read, moved or deleted, so you can keep using the mailbox normally. Reading resumes after the last message seen (it restarts if the server's `UIDVALIDITY` changes); the first read goes back *First read: days back* (60).
+- The file is kept in the database until it is imported or dismissed. Only administrators (*Single sign-on and security settings*) see the list.
+- `MAILBOX_POLLING=0` (or `mailbox_polling: false`) switches the background reading off; *Read the mailbox now* reads it on demand.
+
 - **Which sessions can be matched:** sessions of the document's charger, *to be reimbursed*, not *In progress*, on no other document, on a car you manage.
 - A charger with reimbursement documents can't be deleted; mark it inactive.
 - **Deleting a document** (or unlinking a session) puts its sessions back to their default status: *Recorded* with a charger, *Not recorded* without one.
@@ -393,6 +405,7 @@ Then open http://127.0.0.1:8000. The interactive API docs are at `/docs`.
 | `allow_local_login` | `false` | Re-allow password sign-in when single sign-on is set to be the only way in (lock-out escape); also `ALLOW_LOCAL_LOGIN=1` |
 | `audit_retention_days` | `730` | Audit events older than this are deleted at startup (`0`: keep all) |
 | `charger_polling` / `charger_poll_seconds` | `true` / `60` | Read the connected chargers in the background (`CHARGER_POLLING=0` disables it) |
+| `mailbox_polling` / `mailbox_poll_seconds` | `true` / `300` | Read the mailbox of reimbursement documents in the background when one is set up (`MAILBOX_POLLING=0` disables it) |
 | `creg_url` | the CREG home-charging tariff page (FR) | Page read by *Import from CREG* |
 
 The database schema is created and migrated (Alembic) at startup. To add a migration after changing `models.py`:

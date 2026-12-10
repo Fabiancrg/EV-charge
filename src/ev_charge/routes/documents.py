@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from collections import Counter
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile
@@ -16,7 +16,7 @@ from ..auth import Principal, car_scope, current_user, require, visible_groups
 from ..config import CONFIG
 from ..database import get_db
 from ..i18n import msg
-from ..models import Car, Charger, ChargeSession, ReimbursementDocument, ReimbursementLine
+from ..models import Car, Charger, ChargeSession, InboxDocument, ReimbursementDocument, ReimbursementLine
 from ..pricing import Pricing, get_setting, set_setting
 from ..reconcile import MAX_FILE_BYTES, DocumentError, ParsedDocument, kwh_close, main_charger, match_lines, parse_document
 from ..schemas import default_status
@@ -278,6 +278,48 @@ def list_documents(user: Principal = Depends(manager), db: Session = Depends(get
     }
 
 
+# ── Inbox: documents received by e-mail, waiting for approval (Settings → Mailbox) ──
+
+
+def _inbox_item(db: Session, inbox_id: int, status: str | None = None) -> InboxDocument:
+    item = db.get(InboxDocument, inbox_id)
+    if item is None or (status and item.status != status):
+        raise HTTPException(404, msg("Document not found in the inbox"))
+    return item
+
+
+def _inbox_out(i: InboxDocument) -> dict[str, Any]:
+    return {
+        "id": i.id, "status": i.status, "filename": i.filename, "sender": i.sender, "subject": i.subject, "received_at": i.received_at,
+        "source": i.source, "number": i.number, "issuer": i.issuer, "amount": i.amount, "error": i.error,
+    }  # fmt: skip
+
+
+@router.get("/inbox")
+def list_inbox(_: Principal = Depends(require("settings:manage")), db: Session = Depends(get_db)) -> dict[str, Any]:
+    """The documents found in the mailbox that wait for approval, and the attachments that couldn't be read."""
+    items = db.scalars(select(InboxDocument).where(InboxDocument.status.in_(("pending", "unreadable"))).order_by(InboxDocument.id.desc())).all()
+    return {"items": [_inbox_out(i) for i in items]}
+
+
+@router.get("/inbox/{inbox_id}/file")
+def inbox_file(inbox_id: int, _: Principal = Depends(require("settings:manage")), db: Session = Depends(get_db)) -> Response:
+    """The attachment as received (the Payments page reads it like a file chosen by hand)."""
+    item = _inbox_item(db, inbox_id, "pending")
+    return Response(item.content or b"", media_type="application/octet-stream", headers={"Content-Disposition": "attachment"})
+
+
+@router.post("/inbox/{inbox_id}/reject", status_code=204)
+def reject_inbox(inbox_id: int, user: Principal = Depends(require("settings:manage")), db: Session = Depends(get_db)) -> Response:
+    """Not a document to import (or not wanted): it leaves the list and its file is deleted."""
+    item = _inbox_item(db, inbox_id)
+    if item.status == "imported":
+        raise HTTPException(409, msg("This document was already imported"))
+    item.status, item.content, item.decided_by_id, item.decided_at = "rejected", None, user.id, datetime.now(UTC)
+    db.commit()
+    return Response(status_code=204)
+
+
 @router.put("/settings")
 def update_settings(body: SettingsIn, _: Principal = Depends(require("settings:manage")), db: Session = Depends(get_db)) -> dict[str, Any]:
     """Amount under which a line of a document without a session is left aside (no warning); 0: none is."""
@@ -318,8 +360,16 @@ async def preview(file: UploadFile = File(...), charger_id: int | None = None, u
 
 
 @router.post("", status_code=201)
-async def create_document(file: UploadFile = File(...), charger_id: int | None = None, user: Principal = Depends(manager), db: Session = Depends(get_db)) -> dict[str, Any]:
-    """Store the document of a charger; the sessions matched with its lines become "invoiced" and its amount a payment to receive."""
+async def create_document(
+    file: UploadFile = File(...), charger_id: int | None = None, inbox_id: int | None = None, user: Principal = Depends(manager), db: Session = Depends(get_db)
+) -> dict[str, Any]:
+    """Store the document of a charger; the sessions matched with its lines become "invoiced" and its amount a payment to receive.
+    With inbox_id, the document comes from the inbox (administrators): it is marked as imported."""
+    inbox = None
+    if inbox_id is not None:
+        if not user.has("settings:manage"):
+            raise HTTPException(403, msg("Permission needed: settings:manage"))
+        inbox = _inbox_item(db, inbox_id, "pending")
     if charger_id is None:
         raise HTTPException(422, msg("Choose the charger this document is about"))
     parsed = await _read(file)
@@ -337,6 +387,9 @@ async def create_document(file: UploadFile = File(...), charger_id: int | None =
             session.reimbursement_status = "invoiced"
         doc.lines.append(line)
     db.add(doc)
+    if inbox is not None:
+        db.flush()
+        inbox.status, inbox.content, inbox.document_id, inbox.decided_by_id, inbox.decided_at = "imported", None, doc.id, user.id, datetime.now(UTC)
     db.commit()
     return _detail(db, user, _get(db, doc.id, user))
 

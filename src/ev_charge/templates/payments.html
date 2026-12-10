@@ -26,6 +26,7 @@
         </div>
     </div>
     <p class="muted small" style="margin-bottom:12px">{{ t("Import the reimbursement document you receive from the reimbursing company (<b>Eneco eMobility</b>: the CSV file; <b>50five / Last Mile Solutions</b>: the PDF). Choose the <b>charger</b> it is about: its lines are matched with that charger's sessions (a line can cover several sessions), which become <b>🧾 Invoiced</b>; the document is then a <b>payment to receive</b>. When the money is on your account, mark it as paid: its sessions become <b>💰 Paid</b>.") }}</p>
+    {% if 'settings:manage' in can %}<div id="inbox" style="margin-bottom:16px"></div>{% endif %}
     <div class="tiles" id="tiles"></div>
     <div class="filters" style="margin-bottom:12px">
         <div class="field"><label>{{ t("Show") }}</label><select id="show"><option value="">{{ t("All documents") }}</option><option value="to_receive">{{ t("Payments to receive") }}</option><option value="paid">{{ t("Paid") }}</option></select></div>
@@ -64,7 +65,7 @@
 (() => {
     const BASE = '/api/reimbursement-documents';
     const $ = (id) => document.getElementById(id);
-    let docs = [], pending = null /* file being previewed */, current = null /* detail shown */, paying = null, createCar = null /* car chosen for the sessions created from lines */;
+    let docs = [], pending = null /* file being previewed */, inboxId = null /* its inbox entry, when it comes from the mailbox */, inbox = [], current = null /* detail shown */, paying = null, createCar = null /* car chosen for the sessions created from lines */;
 
     const dateTime = (iso) => iso ? `${EV.date(iso.slice(0, 10))} ${iso.slice(11, 16)}` : '';
     const period = (p) => p ? new Date(p + '-01T00:00:00').toLocaleDateString(EV.locale, { year: 'numeric', month: 'long' }) : '';
@@ -81,7 +82,10 @@
     async function send(path, file, chargerId) {
         const body = new FormData();
         body.append('file', file);
-        const r = await fetch(`${BASE}${path}${chargerId ? `?charger_id=${chargerId}` : ''}`, { method: 'POST', body });
+        const query = new URLSearchParams();
+        if (chargerId) query.set('charger_id', chargerId);
+        if (path === '' && inboxId) query.set('inbox_id', inboxId);  // the document comes from the inbox
+        const r = await fetch(`${BASE}${path}${query.size ? `?${query}` : ''}`, { method: 'POST', body });
         const data = await r.json().catch(() => null);
         if (!r.ok) throw new Error(typeof data?.detail === 'string' ? data.detail : `${r.status} ${r.statusText}`);
         return data;
@@ -223,7 +227,45 @@
         load();
     }
 
+    /* ── Inbox: documents received by e-mail, waiting for approval ───── */
+    async function loadInbox() {
+        const box = $('inbox');
+        if (!box) return;
+        try { inbox = (await EV.api('GET', `${BASE}/inbox`)).items; } catch (err) { inbox = []; }
+        if (!inbox.length) { box.innerHTML = ''; return; }
+        box.innerHTML = `<h3 style="margin-bottom:6px">📥 ${EV.t('Received by e-mail: to approve')}</h3><div class="table-wrap"><table><thead><tr><th>${EV.t('Document')}</th><th>${EV.t('From')}</th><th>${EV.t('Received')}</th><th class="num">${EV.t('Amount')}</th><th></th></tr></thead><tbody>
+            ${inbox.map(i => i.status === 'pending'
+                ? `<tr><td><strong>${EV.esc(i.number)}</strong><br><span class="muted small">${EV.esc(i.issuer || '')} · ${EV.esc(i.filename)}</span></td><td class="small">${EV.esc(i.sender || '')}<br><span class="muted">${EV.esc(i.subject || '')}</span></td>
+                    <td>${i.received_at ? EV.date(i.received_at) : ''}</td><td class="num"><strong>${EV.money(i.amount)}</strong></td>
+                    <td style="white-space:nowrap"><button class="btn btn-sm" data-review="${i.id}">🔍 ${EV.t('Review')}</button> <button class="btn btn-sm btn-ghost" data-dismiss="${i.id}" title="${EV.esc(EV.t('Not a document to import'))}">✕</button></td></tr>`
+                : `<tr><td><strong>${EV.esc(i.filename)}</strong><br><span class="muted small">${EV.esc(i.error || '')}</span></td><td class="small">${EV.esc(i.sender || '')}<br><span class="muted">${EV.esc(i.subject || '')}</span></td>
+                    <td>${i.received_at ? EV.date(i.received_at) : ''}</td><td class="num"><span class="badge badge-warn">⚠ ${EV.t('Unreadable')}</span></td>
+                    <td><button class="btn btn-sm btn-ghost" data-dismiss="${i.id}">✕</button></td></tr>`).join('')}</tbody></table></div>`;
+    }
+    $('inbox')?.addEventListener('click', async (e) => {
+        const btn = e.target.closest('button');
+        if (!btn) return;
+        try {
+            if (btn.dataset.dismiss) {
+                await EV.api('POST', `${BASE}/inbox/${btn.dataset.dismiss}/reject`);
+                loadInbox();
+            } else if (btn.dataset.review) {
+                const item = inbox.find(i => i.id === Number(btn.dataset.review));
+                const r = await fetch(`${BASE}/inbox/${item.id}/file`);
+                if (!r.ok) throw new Error(`${r.status} ${r.statusText}`);
+                pending = new File([await r.blob()], item.filename);
+                inboxId = item.id;
+                $('doc-title').textContent = EV.t('Import a reimbursement document');
+                $('doc-body').innerHTML = `<p class="muted">${EV.t('Reading the document…')}</p>`;
+                $('doc-actions').innerHTML = '';
+                EV.openModal('doc-modal');
+                await previewFile(null);
+            }
+        } catch (err) { EV.toast(err.message, true); }
+    });
+
     $('doc-file').addEventListener('change', async (e) => {
+        inboxId = null;
         pending = e.target.files[0];
         e.target.value = '';
         if (!pending) return;
@@ -252,7 +294,9 @@
                 const data = await send('', pending, $('doc-charger')?.value);
                 EV.toast(EV.t('Document imported: {n} session(s) invoiced', { n: data.summary.sessions }));
                 showDetail(data);
+                inboxId = null;
                 load();
+                loadInbox();
             } else if (btn.dataset.create) {
                 const carId = Number($('doc-car')?.value);
                 if (!carId) throw new Error(EV.t('Choose the car of new sessions first (top of the document).'));
@@ -322,7 +366,7 @@
         load();
     });
 
-    Promise.all([EV.loadChargers().catch(() => { EV.chargers = []; }), EV.loadCars().catch(() => { EV.cars = []; })]).then(load);
+    Promise.all([EV.loadChargers().catch(() => { EV.chargers = []; }), EV.loadCars().catch(() => { EV.cars = []; })]).then(() => { load(); loadInbox(); });
 })();
 </script>
 {% endblock %}

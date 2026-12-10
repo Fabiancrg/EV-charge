@@ -31,6 +31,9 @@ class AppConfig(BaseModel):
     # Chargers connected to their cloud API (Chargers page) are read every charger_poll_seconds
     charger_polling: bool = True
     charger_poll_seconds: int = 60
+    # The mailbox watched for reimbursement documents (Settings → Mailbox) is read every mailbox_poll_seconds
+    mailbox_polling: bool = True
+    mailbox_poll_seconds: int = 300
     # Page of the CREG home charging reimbursement tariffs (Tariffs → Import from CREG); the Dutch page works too
     creg_url: str = "https://www.creg.be/fr/consommateurs/prix-et-tarifs/tarif-de-remboursement-pour-la-recharge-a-domicile-des-voitures-de-0"
     # Optional HTTPS: both must be set (no certificate is generated)
@@ -55,6 +58,8 @@ class AppConfig(BaseModel):
             data["allow_local_login"] = os.environ["ALLOW_LOCAL_LOGIN"].lower() in ("1", "true", "yes")
         if os.getenv("CHARGER_POLLING") is not None:
             data["charger_polling"] = os.environ["CHARGER_POLLING"].lower() in ("1", "true", "yes")
+        if os.getenv("MAILBOX_POLLING") is not None:
+            data["mailbox_polling"] = os.environ["MAILBOX_POLLING"].lower() in ("1", "true", "yes")
         return cls(**data)
 
 

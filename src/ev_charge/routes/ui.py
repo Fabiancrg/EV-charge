@@ -154,6 +154,11 @@ def settings_email(request: Request, db: Session = Depends(get_db)) -> Response:
     return _page(request, db, "settings_email.html", "email", "settings:manage")
 
 
+@router.get("/settings/mailbox", response_class=HTMLResponse)
+def settings_mailbox(request: Request, db: Session = Depends(get_db)) -> Response:
+    return _page(request, db, "settings_mailbox.html", "mailbox", "settings:manage")
+
+
 @router.get("/settings/tokens", response_class=HTMLResponse)
 def settings_tokens(request: Request, db: Session = Depends(get_db)) -> Response:
     return _page(request, db, "tokens.html", "tokens", "tokens:manage")
