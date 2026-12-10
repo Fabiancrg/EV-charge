@@ -236,10 +236,10 @@
         box.innerHTML = `<h3 style="margin-bottom:6px">📥 ${EV.t('Received by e-mail: to approve')}</h3><div class="table-wrap"><table><thead><tr><th>${EV.t('Document')}</th><th>${EV.t('From')}</th><th>${EV.t('Received')}</th><th class="num">${EV.t('Amount')}</th><th></th></tr></thead><tbody>
             ${inbox.map(i => i.status === 'pending'
                 ? `<tr><td><strong>${EV.esc(i.number)}</strong><br><span class="muted small">${EV.esc(i.issuer || '')} · ${EV.esc(i.filename)}</span></td><td class="small">${EV.esc(i.sender || '')}<br><span class="muted">${EV.esc(i.subject || '')}</span></td>
-                    <td>${i.received_at ? EV.date(i.received_at) : ''}</td><td class="num"><strong>${EV.money(i.amount)}</strong></td>
+                    <td>${i.received_at ? EV.date(i.received_at.slice(0, 10)) : ''}</td><td class="num"><strong>${EV.money(i.amount)}</strong></td>
                     <td style="white-space:nowrap"><button class="btn btn-sm" data-review="${i.id}">🔍 ${EV.t('Review')}</button> <button class="btn btn-sm btn-ghost" data-dismiss="${i.id}" title="${EV.esc(EV.t('Not a document to import'))}">✕</button></td></tr>`
                 : `<tr><td><strong>${EV.esc(i.filename)}</strong><br><span class="muted small">${EV.esc(i.error || '')}</span></td><td class="small">${EV.esc(i.sender || '')}<br><span class="muted">${EV.esc(i.subject || '')}</span></td>
-                    <td>${i.received_at ? EV.date(i.received_at) : ''}</td><td class="num"><span class="badge badge-warn">⚠ ${EV.t('Unreadable')}</span></td>
+                    <td>${i.received_at ? EV.date(i.received_at.slice(0, 10)) : ''}</td><td class="num"><span class="badge badge-warn">⚠ ${EV.t('Unreadable')}</span></td>
                     <td><button class="btn btn-sm btn-ghost" data-dismiss="${i.id}">✕</button></td></tr>`).join('')}</tbody></table></div>`;
     }
     $('inbox')?.addEventListener('click', async (e) => {
