@@ -30,14 +30,15 @@
             {% if 'tariffs:manage' in can or me.manages_group %}<a href="/tariffs" class="{{ 'active' if active == 'tariffs' }}">{{ t("Tariffs") }}</a>{% endif %}
             {% if 'users:manage' in can or 'groups:manage' in can or 'roles:manage' in can or 'settings:manage' in can or 'audit:read' in can or 'tokens:manage' in can %}
             <div class="user-menu">
-                <button class="nav-btn {{ 'active' if active in ('users', 'groups', 'signup', 'roles', 'settings', 'email', 'tokens', 'audit') }}" id="admin-btn" aria-haspopup="true">⚙ {{ t("Settings") }} ▾</button>
+                <button class="nav-btn {{ 'active' if active in ('users', 'groups', 'signup', 'roles', 'settings', 'email', 'mailbox', 'tokens', 'audit') }}" id="admin-btn" aria-haspopup="true">⚙ {{ t("Settings") }} ▾</button>
                 <div class="user-dropdown" id="admin-dropdown">
                     {% if 'users:manage' in can %}<a href="/users">👤 {{ t("Users & car access") }}</a>{% endif %}
                     {% if 'groups:manage' in can %}<a href="/groups">👥 {{ t("Groups") }}</a>{% endif %}
                     {% if 'users:manage' in can %}<a href="/signup-requests">📨 {{ t("Sign-up requests") }}</a>{% endif %}
                     {% if 'roles:manage' in can %}<a href="/roles">🛡 {{ t("Roles & permissions") }}</a>{% endif %}
                     {% if 'settings:manage' in can %}<a href="/settings/sso">🔐 {{ t("Single sign-on") }}</a>
-                    <a href="/settings/email">📧 {{ t("E-mail (SMTP)") }}</a>{% endif %}
+                    <a href="/settings/email">📧 {{ t("E-mail (SMTP)") }}</a>
+                    <a href="/settings/mailbox">📥 {{ t("Mailbox (IMAP)") }}</a>{% endif %}
                     {% if 'tokens:manage' in can %}<a href="/settings/tokens">🔑 {{ t("API tokens") }}</a>{% endif %}
                     {% if 'audit:read' in can %}<a href="/audit">📜 {{ t("Audit log") }}</a>{% endif %}
                 </div>

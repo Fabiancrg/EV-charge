@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from datetime import UTC, date, datetime, time
 
-from sqlalchemy import Boolean, Date, DateTime, Float, ForeignKey, Integer, String, Text, Time, UniqueConstraint
+from sqlalchemy import Boolean, Date, DateTime, Float, ForeignKey, Integer, LargeBinary, String, Text, Time, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
@@ -404,3 +404,29 @@ class Setting(Base):
 
     key: Mapped[str] = mapped_column(String(50), primary_key=True)
     value: Mapped[str] = mapped_column(Text)  # JSON
+
+
+class InboxDocument(Base):
+    """A reimbursement document found as an attachment in the watched mailbox (mailbox.py), waiting for approval:
+    approving it is the usual import of the Payments page (the file is kept here until then)."""
+
+    __tablename__ = "inbox_documents"
+    __table_args__ = (UniqueConstraint("message_id", "filename", name="uq_inbox_documents_message_filename"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    message_id: Mapped[str] = mapped_column(String(300))
+    sender: Mapped[str | None] = mapped_column(String(300))
+    subject: Mapped[str | None] = mapped_column(String(500))
+    received_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    filename: Mapped[str] = mapped_column(String(255))
+    content: Mapped[bytes | None] = mapped_column(LargeBinary)  # dropped once imported or rejected
+    status: Mapped[str] = mapped_column(String(20), default="pending")  # pending | imported | rejected | unreadable
+    error: Mapped[str | None] = mapped_column(Text)  # why an attachment could not be read
+    source: Mapped[str | None] = mapped_column(String(30))  # what was read from the file: format, number, issuer, amount…
+    number: Mapped[str | None] = mapped_column(String(100))
+    issuer: Mapped[str | None] = mapped_column(String(200))
+    amount: Mapped[float | None] = mapped_column(Float)
+    document_id: Mapped[int | None] = mapped_column(ForeignKey("reimbursement_documents.id", ondelete="SET NULL"))
+    decided_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)

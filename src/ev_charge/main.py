@@ -20,7 +20,7 @@ from . import __version__, i18n
 from .config import CONFIG
 from .database import SessionLocal, init_db
 from .routes import audit as audit_routes
-from .routes import auth, cars, chargers, documents, groups, imports, mail, onboarding, reports, roles, sessions, sso, tariffs, tokens, ui, users
+from .routes import auth, cars, chargers, documents, groups, imports, mail, mailbox, onboarding, reports, roles, sessions, sso, tariffs, tokens, ui, users
 
 
 @asynccontextmanager
@@ -39,11 +39,17 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
 
         poller = asyncio.create_task(poll_loop(SessionLocal, max(15, CONFIG.charger_poll_seconds)))
         logging.getLogger(__name__).info("Charger polling every %s s", max(15, CONFIG.charger_poll_seconds))
+    mailbox_poller = None
+    if CONFIG.mailbox_polling:
+        from .mailbox import poll_loop as mailbox_loop
+
+        mailbox_poller = asyncio.create_task(mailbox_loop(SessionLocal, max(60, CONFIG.mailbox_poll_seconds)))
     yield
-    if poller:
-        poller.cancel()
-        with contextlib.suppress(asyncio.CancelledError):
-            await poller
+    for task in (poller, mailbox_poller):
+        if task:
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
 
 
 app = FastAPI(title="EV Charge", version=__version__, lifespan=lifespan)
@@ -66,7 +72,7 @@ class _StaticFiles(StaticFiles):
 
 
 app.mount("/static", _StaticFiles(directory=str(Path(__file__).parent / "static")), name="static")
-for module in (auth, sso, mail, tokens, users, groups, onboarding, roles, audit_routes, cars, chargers, sessions, tariffs, imports, reports, documents, ui):
+for module in (auth, sso, mail, mailbox, tokens, users, groups, onboarding, roles, audit_routes, cars, chargers, sessions, tariffs, imports, reports, documents, ui):
     app.include_router(module.router)
 
 

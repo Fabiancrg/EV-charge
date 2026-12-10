@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block title %}{{ t("Mailbox") }} · EV Charge{% endblock %}
+{% block content %}
+<div class="content">
+    <div class="page-head"><h2>{{ t("Mailbox (IMAP)") }}</h2></div>
+    <p class="muted small" style="margin-bottom:12px">{{ t("The mailbox EV Charge watches for the reimbursement documents your reimbursing companies send (CSV or PDF attachments). Each new document is put in a list on the <b>Payments</b> page and is only imported when you approve it. The mailbox is only read: no message is marked as read, moved or deleted. The password is stored encrypted.") }}</p>
+    <div class="form-error" id="m-error"></div>
+    <form id="m-form" autocomplete="off">
+        <fieldset><legend>{{ t("Server") }}</legend>
+            <div class="form-grid">
+                <div class="field span-all"><label class="check"><input type="checkbox" name="enabled"> {{ t("Watch this mailbox") }}</label></div>
+                <div class="field span-2"><label>{{ t("IMAP server") }} *</label><input type="text" name="host" maxlength="255" placeholder="imap.example.com"></div>
+                <div class="field"><label>{{ t("Port") }}</label><input type="number" name="port" min="1" max="65535"><div class="hint">993 SSL · 143 STARTTLS</div></div>
+                <div class="field"><label>{{ t("Security") }}</label><select name="security"><option value="ssl">SSL / TLS</option><option value="starttls">STARTTLS</option><option value="none">{{ t("None") }}</option></select></div>
+                <div class="field"><label>{{ t("Username") }} *</label><input type="text" name="username" maxlength="255" autocomplete="off"></div>
+                <div class="field"><label>{{ t("Password") }}</label><input type="password" name="password" maxlength="500" autocomplete="new-password"><div class="hint" id="m-pw-hint"></div></div>
+                <div class="field span-all"><label class="check"><input type="checkbox" name="verify_certificate"> {{ t("Check the server's TLS certificate") }}</label></div>
+            </div>
+        </fieldset>
+        <fieldset><legend>{{ t("What to read") }}</legend>
+            <div class="form-grid">
+                <div class="field"><label>{{ t("Folder") }}</label><input type="text" name="folder" maxlength="200" placeholder="INBOX"></div>
+                <div class="field"><label>{{ t("First read: days back") }}</label><input type="number" name="lookback_days" min="1" max="365"></div>
+                <div class="field span-all"><label>{{ t("Only from these senders") }}</label><input type="text" name="senders" maxlength="1000" placeholder="billing@example.com, example.org"><div class="hint">{{ t("Addresses or domains, separated by commas. Empty: any sender.") }}</div></div>
+            </div>
+        </fieldset>
+        <p class="muted small" id="m-state"></p>
+        <div class="modal-actions" style="align-items:flex-end">
+            <div class="left" style="display:flex;gap:8px">
+                <button type="button" class="btn btn-ghost" id="m-test">🔌 {{ t("Test the connection") }}</button>
+                <button type="button" class="btn btn-ghost" id="m-poll">📥 {{ t("Read the mailbox now") }}</button>
+            </div>
+            <button type="submit" class="btn">💾 {{ t("Save") }}</button>
+        </div>
+    </form>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+(() => {
+    const form = document.getElementById('m-form');
+    const box = document.getElementById('m-error');
+    const ports = { ssl: 993, starttls: 143, none: 143 };
+    function body() { const b = EV.formData(form); b.port = Number(b.port) || 993; b.lookback_days = Number(b.lookback_days) || 60; b.password = form.password.value; return b; }
+    async function load() {
+        try {
+            const cfg = await EV.api('GET', '/api/settings/mailbox');
+            EV.fillForm(form, { ...cfg, password: '' });
+            document.getElementById('m-pw-hint').textContent = cfg.has_password ? EV.t('Stored (encrypted): leave empty to keep it') : EV.t('Not set yet');
+            document.getElementById('m-state').textContent = cfg.error ? EV.t('Last read: {date} — {error}', { date: new Date(cfg.checked_at).toLocaleString(), error: cfg.error })
+                : cfg.checked_at ? EV.t('Last read: {date}', { date: new Date(cfg.checked_at).toLocaleString() }) : '';
+        } catch (err) { EV.toast(err.message, true); }
+    }
+    form.security.addEventListener('change', () => { if (Object.values(ports).includes(Number(form.port.value))) form.port.value = ports[form.security.value]; });
+    form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        box.style.display = 'none';
+        try { await EV.api('PUT', '/api/settings/mailbox', body()); EV.toast(EV.t('Mailbox settings saved')); load(); }
+        catch (err) { box.textContent = err.message; box.style.display = 'block'; }
+    });
+    async function run(btn, label, action) {
+        box.style.display = 'none';
+        btn.disabled = true;
+        try { await action(); }
+        catch (err) { box.textContent = err.message; box.style.display = 'block'; }
+        finally { btn.disabled = false; btn.textContent = label; }
+    }
+    document.getElementById('m-test').addEventListener('click', (e) => run(e.target, '🔌 ' + EV.t('Test the connection'), async () => {
+        EV.toast((await EV.api('POST', '/api/settings/mailbox/test', body())).message);
+    }));
+    document.getElementById('m-poll').addEventListener('click', (e) => run(e.target, '📥 ' + EV.t('Read the mailbox now'), async () => {
+        const r = await EV.api('POST', '/api/settings/mailbox/poll');
+        EV.toast(r.added ? EV.t('{n} new document(s) waiting for approval on the Payments page', { n: r.added }) : EV.t('No new document'));
+        load();
+    }));
+    load();
+})();
+</script>
+{% endblock %}
